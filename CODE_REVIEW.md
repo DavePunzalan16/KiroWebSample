@@ -185,6 +185,28 @@ async function fetchUser(id: number): Promise<User> {
 }
 ```
 
+> **Important note:** `response.json()` returns `any` at runtime, so `as User` is a type assertion, not a validation. TypeScript will accept it, but if the API returns a different shape your code will not catch the mismatch until something breaks at runtime. This is fine for small personal projects, but in production you should validate the response with a library like [Zod](https://zod.dev/). Here is what that looks like:
+>
+> ```ts
+> import { z } from "zod";
+>
+> const UserSchema = z.object({
+>   id: z.number(),
+>   name: z.string(),
+>   email: z.string(),
+> });
+>
+> type User = z.infer<typeof UserSchema>;
+>
+> async function fetchUser(id: number): Promise<User> {
+>   const response = await fetch(`/api/users/${id}`);
+>   const data = await response.json();
+>   return UserSchema.parse(data); // throws if the shape does not match
+> }
+> ```
+>
+> Zod gives you a real runtime safety check, not just a compile-time label. For now, using `as User` is acceptable while you are learning. Just know that it is a shortcut, not a guarantee.
+
 If you genuinely do not know a type yet, use `unknown` and narrow it down before using it. That forces you to handle edge cases.
 
 ### 3. Use Type Inference Where Appropriate
@@ -286,28 +308,54 @@ export default function UsersPage() {
 **Better (logic in a custom hook):**
 ```tsx
 // src/hooks/useUsers.ts
+// NOTE: This example is intentionally simplified to illustrate the concept
+// of moving logic out of your page component. For a production app, consider
+// using TanStack Query (https://tanstack.com/query) or SWR (https://swr.vercel.app/)
+// instead - they handle all of these concerns for you out of the box.
 export function useUsers() {
   const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
   
   useEffect(() => {
-    fetch("/api/users")
-      .then(r => r.json())
+    // AbortController lets us cancel the fetch if the component unmounts
+    // before the request finishes, preventing a "state update on unmounted
+    // component" warning.
+    const controller = new AbortController();
+    
+    fetch("/api/users", { signal: controller.signal })
+      .then(r => {
+        if (!r.ok) throw new Error(`Request failed: ${r.status}`);
+        return r.json();
+      })
       .then((data: User[]) => {
         setUsers(data.filter(u => u.isActive).sort((a, b) => a.name.localeCompare(b.name)));
-      });
+      })
+      .catch(err => {
+        // AbortError is expected when the component unmounts; ignore it
+        if (err.name !== "AbortError") setError(err);
+      })
+      .finally(() => setLoading(false));
+    
+    // Return a cleanup function that aborts the fetch on unmount
+    return () => controller.abort();
   }, []);
   
-  return users;
+  return { users, loading, error };
 }
 
 // src/app/users/page.tsx - clean and readable
 import { useUsers } from "@/hooks/useUsers";
 
 export default function UsersPage() {
-  const users = useUsers();
+  const { users, loading, error } = useUsers();
+  if (loading) return <p>Loading...</p>;
+  if (error) return <p>Something went wrong: {error.message}</p>;
   return <ul>{users.map(u => <li key={u.id}>{u.name}</li>)}</ul>;
 }
 ```
+
+> **App Router tip:** If you are building with the Next.js App Router, you generally do not need `useEffect` for fetching the initial data a page displays. The next section shows how `async` server components can fetch data directly on the server, which is simpler and faster. Use `useEffect` for fetches that happen in response to user actions (for example, loading search results as the user types), not for data you need when the page first loads.
 
 ### 3. Server Components vs. Client Components
 
@@ -625,6 +673,8 @@ jobs:
 | `npm run lint` | Runs ESLint to catch code quality issues |
 | `npm test -- --passWithNoTests` | Runs your test suite; passes even if no test files exist yet |
 | `npm run build` | Confirms the production build succeeds |
+
+> **A note on `npx tsc --noEmit` and the App Router:** The Next.js App Router generates some type definitions for route segments and page params into a `.next/types/` folder during `next build` or `next dev`. If those generated files do not exist yet (for example, on a fresh CI runner that has not run `npm run build` first), `npx tsc --noEmit` can produce errors on valid code. The safest approach is to let the `npm run build` step at the end of the workflow serve as your type check, since Next.js already runs the TypeScript compiler internally as part of the build. Keep the separate `npx tsc --noEmit` step if you want early feedback on type errors, but be aware that it may need to run after `npm run build` has generated those types at least once.
 
 ### Why Employers Look for This
 
