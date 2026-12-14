@@ -1,11 +1,7 @@
 import Link from "next/link";
+import type { NavLinkItem } from "@/types";
 
-interface NavLinkProps {
-  href: string;
-  label: string;
-}
-
-function NavLink({ href, label }: NavLinkProps) {
+function NavLink({ href, label }: NavLinkItem) {
   return (
     <Link href={href} className="text-gray-600 hover:text-blue-600 transition-colors font-medium">
       {label}
@@ -14,7 +10,7 @@ function NavLink({ href, label }: NavLinkProps) {
 }
 
 export default function Navbar() {
-  const links: NavLinkProps[] = [
+  const links: NavLinkItem[] = [
     { href: "/", label: "Home" },
     { href: "/about", label: "About" },
     { href: "/contact", label: "Contact" },

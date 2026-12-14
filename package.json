@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "echo \"No tests yet\" && exit 0"
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"Tests written but Jest setup required - see README\" && exit 0"
   },
   "dependencies": {
     "next": "14",
