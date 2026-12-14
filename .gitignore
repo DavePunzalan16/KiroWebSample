@@ -1,0 +1,20 @@
+# Next.js build output
+.next/
+
+# Dependencies
+node_modules/
+
+# Environment files
+.env*
+
+# Build output
+dist/
+
+# Test coverage
+coverage/
+
+# TypeScript build info
+*.tsbuildinfo
+
+# macOS
+.DS_Store
