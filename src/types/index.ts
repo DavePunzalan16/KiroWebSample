@@ -13,10 +13,3 @@ export interface ButtonProps {
   variant?: "primary" | "secondary" | "ghost";
   disabled?: boolean;
 }
-
-/** Generic API response wrapper for typed fetch results */
-export interface ApiResponse<T> {
-  data: T;
-  error: string | null;
-  status: number;
-}

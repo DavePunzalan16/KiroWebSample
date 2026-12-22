@@ -37,7 +37,8 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 | `npm run build` | Build for production |
 | `npm run start` | Start the production server |
 | `npm run lint` | Run ESLint |
-| `npm test` | Run the test suite |
+| `npm run typecheck` | Run the TypeScript type checker (`tsc --noEmit`) |
+| `npm test` | Run the Jest unit tests (`src/lib/utils.test.ts`) |
 
 ## Project Structure
 
@@ -45,17 +46,23 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 KiroWebSample/
 ├── .github/
 │   ├── workflows/
-│   │   └── ci.yml              # GitHub Actions CI pipeline
+│   │   ├── ci.yml              # GitHub Actions CI pipeline
+│   │   └── maintenance.yml     # Daily scheduled health check workflow
 │   └── dependabot.yml          # Automated dependency updates
 ├── src/
 │   ├── app/
 │   │   ├── layout.tsx          # Root layout (wraps every page)
 │   │   ├── page.tsx            # Home page (/)
+│   │   ├── about/page.tsx      # About page (/about)
+│   │   ├── contact/page.tsx    # Contact page (/contact)
 │   │   └── globals.css         # Global styles and Tailwind directives
 │   ├── components/
-│   │   └── Navbar.tsx          # Navigation bar component
+│   │   ├── Navbar.tsx          # Navigation bar component
+│   │   └── ui/
+│   │       └── Button.tsx      # Reusable button component
 │   ├── lib/
-│   │   └── utils.ts            # Utility functions (formatRelativeDate, cn)
+│   │   ├── utils.ts            # Utility functions (formatRelativeDate, cn)
+│   │   └── utils.test.ts       # Jest unit tests for utils.ts
 │   └── types/
 │       └── index.ts            # Shared TypeScript interfaces
 ├── .eslintrc.json              # ESLint configuration
@@ -79,6 +86,8 @@ This project uses GitHub Actions for continuous integration. On every push and p
 5. Builds the production bundle
 
 [Dependabot](https://docs.github.com/en/code-security/dependabot) is configured to automatically open pull requests for weekly dependency updates.
+
+In addition, [.github/workflows/maintenance.yml](.github/workflows/maintenance.yml) runs daily at 06:00 UTC (and on demand via workflow dispatch). It installs dependencies, reports critical security advisories via `npm audit`, and reruns typecheck, lint, tests, and the production build, so repository health problems surface as a failing workflow instead of going unnoticed.
 
 ## Contributing
 

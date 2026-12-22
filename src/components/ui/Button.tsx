@@ -10,7 +10,7 @@ export default function Button({ children, onClick, variant = "primary", disable
     ghost: "bg-transparent text-gray-700 hover:bg-gray-100 focus:ring-gray-300",
   };
   return (
-    <button onClick={onClick} disabled={disabled} className={cn(base, variants[variant ?? "primary"])}>
+    <button onClick={onClick} disabled={disabled} className={cn(base, variants[variant])}>
       {children}
     </button>
   );
