@@ -26,7 +26,6 @@ jobs:
 
       - name: Audit dependencies for critical vulnerabilities
         run: npm audit --audit-level=critical
-        continue-on-error: true
 
       - name: Type check
         run: npm run typecheck

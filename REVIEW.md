@@ -303,3 +303,96 @@ One action remains yours: pushing this branch and opening a pull request for it 
 ---
 
 *End of review. Every finding above cites a real file, command output, or GitHub artifact from this session, and each open item has a copy-pasteable next step.*
+
+---
+
+## 9. Follow-up review: second pass (2026-12-22)
+
+This section records the follow-up pass over the same branch after the findings above, including everything that was changed in response. The one-line verdict: the automation and code-quality gaps called out in sections 4 and 5 are closed on this branch; the critical `next` advisory still requires the staged major upgrades described in section 3, which stay out of scope for this pass by design.
+
+Verified on this branch after all changes below, in this environment (Node v24.24.0, npm 11.4.2):
+
+| Check | Result |
+|-------|--------|
+| `npm ci` | exit 0, lockfile reproducible from `package.json` |
+| `npm run typecheck` (`tsc --noEmit`) | exit 0, zero type errors |
+| `npm run lint` (`next lint`) | exit 0, no ESLint warnings or errors |
+| `npm test` (Jest) | exit 0, 15/15 passing across `src/lib/utils.test.ts` and `src/components/Navbar.test.tsx` |
+| `npm run build` (`next build`) | exit 0, routes `/`, `/_not-found`, `/about`, `/contact` |
+| `npm audit` | 10 vulnerabilities (1 moderate, 8 high, 1 critical); the critical is still the `next` chain |
+
+### 9.1 Dependency ranges now let patch and minor fixes arrive (resolves the engine part of section 6)
+
+**What was wrong:** `package.json` pinned whole majors (`"next": "14"`, `"react": "18"`, `"react-dom": "18"`, `"eslint-config-next": "14"`). In semver terms that means "any 14.x", so `npm audit fix` and Dependabot could never move those packages even inside the current major, and patch-level security fixes sat unfetched. There was also no `engines` field, so nothing told a contributor on an old Node that Node 20 is required.
+
+**Why it matters:** most security advisories are fixed in patch or minor releases. A frozen major range means the safe half of semver updates never reach you, and the missing engines field turns "wrong Node version" into confusing install errors instead of a clear message.
+
+**How it was fixed:** dependencies now use caret ranges inside the current major (`next ^14.2.35`, `react ^18.3.1`, `react-dom ^18.3.1`, `eslint-config-next ^14.2.35`, and tightened carets for the rest), and `package.json` gained `"engines": { "node": ">=20" }`. `package-lock.json` was regenerated with `npm install` and then verified with a clean `npm ci`, so reproducible installs still hold. Majors stay deliberate: section 3 keeps the one-major-per-PR upgrade plan, which is also the only path that clears the critical `next` advisory (its vulnerable range spans every 14.x and 15.x release).
+
+Note: installing the jsdom-based component test stack (see 9.6) added dev-only packages, which is why the audit count moved from 6 to 10. None of the additions are production dependencies, and the single critical finding is unchanged.
+
+### 9.2 CI now covers stacked pull requests (resolves a gap in section 4)
+
+**What was wrong:** `.github/workflows/ci.yml` filtered `pull_request` events to `branches: [main]`. A stacked PR whose base branch is another feature branch, like PR #4 on top of the PR #3 branch, therefore got no CI run at all.
+
+**Why it matters:** the whole point of the pipeline is that every change is checked before merge. A trigger filter that silently skips some PRs produces unreviewed code exactly in the branches where review matters most.
+
+**How it was fixed:** the `pull_request` trigger now has no branch filter, so every PR (stacked or not) runs typecheck, lint, tests, and build. The `push` trigger still filters to `main` so everyday pushes stay quiet. The leftover `--passWithNoTests` flag was also removed from the test step; the suite is real now, so an empty-suite accident should fail loudly instead of passing vacuously.
+
+### 9.3 The daily audit can fail the run (resolves the muted audit in section 8)
+
+**What was wrong:** the audit step in `.github/workflows/maintenance.yml` carried `continue-on-error: true`, so the one critical advisory it exists to surface could never fail the workflow or trigger a notification.
+
+**Why it matters:** a check that cannot fail verifies nothing. It also hides regressions: if a new critical advisory lands in a dependency update, the daily run would stay green while the vulnerability shipped.
+
+**How it was fixed:** `continue-on-error` was removed, so `npm audit --audit-level=critical` now fails the workflow when a critical advisory is present. High and moderate findings still do not fail the daily run (the threshold stays at critical), and no step prints environment variables; the workflow references only the specific inputs it needs. Expect this step to fail today until the `next` major upgrades from section 3 land; treat that red run as the standing reminder it was always meant to be.
+
+### 9.4 The UI kit has production callers (resolves finding 5.5)
+
+**What was wrong:** `Button`, `cn`, and `formatRelativeDate` were exercised only by tests, so the home page rendered none of them and a reviewer could reasonably call them scaffolding.
+
+**Why it matters:** code without a caller is dead code from a user's perspective, and dead code misleads readers about what the app actually does.
+
+**How it was fixed:** `src/app/page.tsx` keeps its hero section intact and adds a row rendering all three Button variants plus a "Project last updated ..." line produced by `formatRelativeDate`, so `cn`, `Button`, and the date helper all have production callers while the demo doubles as documentation of the component.
+
+### 9.5 Button and Navbar accessibility polish (resolves findings 5.7 and part of 5.8)
+
+**What was wrong:** `ButtonProps` accepted only `children`, `onClick`, `variant`, and `disabled`, so any other standard prop (`type`, `aria-label`, `className`, form handlers) was silently dropped. Button styled focus with `focus:` classes, which paint a ring on mouse clicks too. The Navbar had no accessible name, no keyboard focus style on links, and nothing marked the current page.
+
+**Why it matters:** dropping unknown props breaks the contract callers expect from any HTML element wrapper: the first thing a reviewer tries is passing `type="submit"` or `aria-label`. `focus-visible:` restricts ring styling to keyboard focus, which is the intended behavior. An unlabeled `nav` is announced to screen readers as just "navigation", and keyboard users need visible focus to navigate safely. `aria-current="page"` tells assistive tech which link represents the current route.
+
+**How it was fixed:** `src/types/index.ts` now defines `ButtonProps` as `ButtonHTMLAttributes<HTMLButtonElement>` plus the `variant` extension, and `src/components/ui/Button.tsx` spreads `{...rest}` onto the `<button>`, merges a caller-provided `className` through `cn`, defaults `type="button"`, and uses `focus-visible:` ring classes. `src/components/Navbar.tsx` became a client component using `usePathname` from `next/navigation`; the `<nav>` carries `aria-label="Main navigation"`, each link gets `focus-visible:ring-2` styling plus an active-route highlight, and the link matching the current pathname renders with `aria-current="page"`. The remaining step for Issue #1 is the visual check described in 5.8: run `npm run dev`, screenshot the bar, and close the issue referencing the fixing commit.
+
+### 9.6 Component tests now exist (resolves the skill-stretch item in section 7)
+
+**What was wrong:** the suite covered only pure functions (`formatRelativeDate`, `cn`), and `testMatch` excluded `.tsx` files, so no rendering assertion existed anywhere. A regression in the Navbar links would not have failed any test.
+
+**Why it matters:** component tests with React Testing Library are the standard way React apps verify rendered output, and they catch exactly the class of bug this repo once had (links pointing at routes that did not exist).
+
+**How it was fixed:** Jest's config now matches `**/*.test.tsx` as well as `.ts`, maps the `@/` alias to `src/`, lists `tsx` in `moduleFileExtensions`, and compiles TSX through ts-jest with `jsx: "react-jsx"` (the repo tsconfig keeps `jsx: preserve` for Next, which Jest cannot execute directly). New devDependencies: `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/dom`, and `jest-environment-jsdom`. `src/components/Navbar.test.tsx` runs in jsdom via a `@jest-environment` docblock, mocks `next/navigation`'s `usePathname` (Jest has no router context) to `/`, and asserts that the Navbar renders links with hrefs `/`, `/about`, and `/contact`, exposes the navigation under the accessible name "Main navigation", and marks only the Home link with `aria-current="page"`. The suite totals 15 passing tests, and `npx tsc --noEmit` typechecks the component test file along with everything else.
+
+### 9.7 Typed Next config, with one honest limitation (updates finding 5.6)
+
+**What was attempted:** the plan called for renaming `next.config.js` to a typed `next.config.ts` and removing `allowJs` from `tsconfig.json`.
+
+**What stopped it:** Next.js 14 does not load TypeScript config files. In the installed `next@14.2.35`, `CONFIG_FILES` in `node_modules/next/dist/shared/lib/constants.js` lists only `next.config.js` and `next.config.mjs`, and the config loader throws "Configuring Next.js via 'next.config.ts' is not supported" when a `.ts` config is the only one present. Support for `next.config.ts` arrives with the Next 15 line. Removing `allowJs` also does not stick while a root-level `next.config.js` exists: `next lint` re-adds `allowJs: true` to `tsconfig.json` automatically on every run.
+
+**How it was left:** `next.config.js` stays, JSDoc-typed via its existing `@type` annotation, and `tsconfig.json` keeps the Next-managed `allowJs: true`. Fold the rename into the planned `next@15` upgrade PR from section 3: that upgrade makes `next.config.ts` loadable, after which the `.js` file, the JSDoc annotation, and `allowJs` can all be removed in one commit verified by `npm run build`.
+
+### 9.7a Dependabot now watches GitHub Actions
+
+**What was wrong:** `.github/dependabot.yml` configured only the npm ecosystem, so pinned action versions (`actions/checkout@v4`, `actions/setup-node@v4`) never received update PRs.
+
+**Why it matters:** workflow dependencies age just like package dependencies, and outdated action majors eventually lose runner support or gain deprecation warnings. Ecosystems are cheap to add.
+
+**How it was fixed:** a second update set was added for `package-ecosystem: "github-actions"` at directory `/` on a weekly interval with the same `dependencies` label, so actions updates arrive alongside the npm ones in the weekly queue you already triage.
+
+### 9.8 Documentation consolidated (resolves finding 5.9)
+
+**What was wrong:** three overlapping review documents lived at the repo root (`CODE_REVIEW.md`, `REVIEW.md`, and the second-pass report), the README structure tree listed none of them, and `CODE_REVIEW.md` still reviewed a repository state that no longer exists.
+
+**How it was fixed:** this section is the merged home of the second pass; the standalone copy was deleted. `CODE_REVIEW.md` is reduced to a short pointer to this file so old links keep resolving. The README structure tree now lists both review documents and the new component test, and its CI notes describe the unmuted audit step and the actions coverage from Dependabot. Going forward, append future passes as dated sections here instead of adding new root-level files.
+
+### 9.9 Still open, deliberately
+
+The critical `next` advisory and the dev-side glob/minimatch chains remain, by design: they clear only through the staged major upgrades in section 3 (`next@15`, then `next@16`, plus the ESLint 9 flat-config migration). The LICENSE and CONTRIBUTING.md suggestions in section 6 also remain open and unchanged. Until the major-upgrade PRs land, the daily maintenance run will fail on the audit step; that failure is the visible, honest signal replacing the previously silent one.
