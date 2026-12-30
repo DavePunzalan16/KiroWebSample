@@ -396,3 +396,16 @@ Note: installing the jsdom-based component test stack (see 9.6) added dev-only p
 ### 9.9 Still open, deliberately
 
 The critical `next` advisory and the dev-side glob/minimatch chains remain, by design: they clear only through the staged major upgrades in section 3 (`next@15`, then `next@16`, plus the ESLint 9 flat-config migration). The LICENSE and CONTRIBUTING.md suggestions in section 6 also remain open and unchanged. Until the major-upgrade PRs land, the daily maintenance run will fail on the audit step; that failure is the visible, honest signal replacing the previously silent one.
+
+### 9.10 Follow-up pass (2026-07-10): review fixes landed
+
+The behavioral review dated 2026-07-10 (verdict: request-changes solely for the frozen date line) confirmed five fixes for this branch; all five landed in the commit that adds this section, and typecheck, lint, the full test suite, and the production build were rerun green afterwards.
+
+- The "last updated" line on the home page now renders a stable absolute date string ("Last updated December 22, 2026") instead of a relative string computed from a hardcoded `Date` at build time, which the static prerender froze into the build output. This supersedes the `formatRelativeDate` caller described in 9.4; the helper stays in `src/lib/utils.ts` with its unit tests as documented future use until a genuinely dynamic timestamp exists.
+- The stale Jest setup header in `src/lib/utils.test.ts` was replaced with an accurate, short description of what the file tests and how to run the suite (`npm test`).
+- `package.json` engines now also pins `"npm": ">=10"`, so the README's npm prerequisite claim is enforced rather than advisory.
+- `src/components/ui/Button.test.tsx` adds React Testing Library coverage for the Button's default and non-default variant classes, `className` merging through `cn`, spreading of native props (`type`, `onClick`), and the `type="button"` default.
+- `src/components/Navbar.test.tsx` parameterizes the mocked `usePathname` value and asserts the `aria-current="page"` behavior for `/about` as well as `/`, covering the non-home highlighting the client component exists to provide.
+
+Nothing in 9.9 changed: the staged major upgrades, the `next.config.js` rename (9.7), and the LICENSE/CONTRIBUTING.md additions remain the deliberate open follow-ups.
+

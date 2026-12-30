@@ -1,8 +1,14 @@
 import Button from "@/components/ui/Button";
-import { formatRelativeDate } from "@/lib/utils";
 
-/** Date of the most recent maintenance pass on this project. */
-const lastUpdated = new Date("2026-12-22T00:00:00Z");
+/**
+ * Date of the most recent maintenance pass on this project.
+ *
+ * Rendered as a plain absolute string because this route is statically
+ * prerendered: a relative string computed from `Date.now()` would be baked
+ * into the build output and never change after deploy. Keep this in sync
+ * with the maintenance pass that last touched the project.
+ */
+const lastUpdated = "December 22, 2026";
 
 export default function HomePage() {
   return (
@@ -18,7 +24,7 @@ export default function HomePage() {
         <Button variant="ghost">Skip</Button>
       </div>
       <p className="mt-6 text-sm text-gray-500">
-        Project last updated {formatRelativeDate(lastUpdated)}
+        Last updated {lastUpdated}
       </p>
     </section>
   );

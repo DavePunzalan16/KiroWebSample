@@ -38,7 +38,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 | `npm run start` | Start the production server |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | Run the TypeScript type checker (`tsc --noEmit`) |
-| `npm test` | Run the Jest test suite (`src/lib/utils.test.ts`, `src/components/Navbar.test.tsx`) |
+| `npm test` | Run the Jest test suite (`src/lib/utils.test.ts`, `src/components/Navbar.test.tsx`, `src/components/ui/Button.test.tsx`) |
 
 ## Project Structure
 
@@ -60,7 +60,8 @@ KiroWebSample/
 │   │   ├── Navbar.tsx          # Navigation bar component
 │   │   ├── Navbar.test.tsx     # React Testing Library tests for Navbar.tsx
 │   │   └── ui/
-│   │       └── Button.tsx      # Reusable button component
+│   │       ├── Button.tsx      # Reusable button component
+│   │       └── Button.test.tsx # React Testing Library tests for Button.tsx
 │   ├── lib/
 │   │   ├── utils.ts            # Utility functions (formatRelativeDate, cn)
 │   │   └── utils.test.ts       # Jest unit tests for utils.ts
