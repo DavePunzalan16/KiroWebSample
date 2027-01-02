@@ -93,6 +93,8 @@ In addition, [.github/workflows/maintenance.yml](.github/workflows/maintenance.y
 
 [Dependabot](https://docs.github.com/en/code-security/dependabot) opens weekly update pull requests for both npm dependencies and the GitHub Actions versions used by the workflows above. Dependency ranges in `package.json` use caret semver within the current major so patch and minor updates arrive automatically while major upgrades stay deliberate; the `engines` field declares the Node 20 baseline.
 
+The standing maintenance review report lives in [REVIEW.md](REVIEW.md); older review passes are archived as dated sections inside it, and [CODE_REVIEW.md](CODE_REVIEW.md) is a historical pointer.
+
 ## Contributing
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.

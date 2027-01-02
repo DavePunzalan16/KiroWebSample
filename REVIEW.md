@@ -4,6 +4,7 @@
 > **Branch reviewed:** `review/maintenance-report` (created from `fix/code-quality-improvements`, HEAD at the review commit)
 > **Repo:** [DavePunzalan16/KiroWebSample](https://github.com/DavePunzalan16/KiroWebSample)
 > **Reviewer:** Kiro agent (one-time review; recurring checks are automated, see the last section)
+> **Latest pass:** 2027-01-02 (accuracy pass over this report; see section 9.10)
 
 **Summary verdict:** the codebase is in genuinely good shape for a portfolio project. Typecheck, lint, tests, and the production build all pass, the project structure follows Next.js App Router conventions, and this branch additionally fixes the previously false-green test step, adds the missing `/about` and `/contact` routes, removes dead code, and adds a daily maintenance workflow. The two things that need your attention are (1) landing the open pull requests in the right order so `main` stops being a README-only branch with a broken link, and (2) planning a major-version upgrade of `next` to clear a critical security advisory.
 
@@ -11,15 +12,15 @@
 
 ## 1. Review snapshot
 
-Everything below was measured on this branch, in this environment (Node v24.24.0, npm 11.4.2):
+Everything below was measured on this branch, in this environment (Node v24.24.0, npm 11.4.2), and most recently re-measured on 2027-01-02; stale counts from earlier passes have been corrected in place (see 9.10):
 
 | Check | Result |
 |-------|--------|
 | `npm run typecheck` (`tsc --noEmit`) | exit 0, zero type errors, tests included |
 | `npm run lint` (`next lint`) | exit 0, "No ESLint warnings or errors" |
-| `npm test` (Jest) | exit 0, 12/12 passing in `src/lib/utils.test.ts` |
+| `npm test` (Jest) | exit 0, 21/21 passing across `src/lib/utils.test.ts`, `src/components/Navbar.test.tsx`, and `src/components/ui/Button.test.tsx` |
 | `npm run build` (`next build`) | exit 0, routes `/`, `/_not-found`, `/about`, `/contact` |
-| `npm audit` (full tree) | 6 vulnerabilities (1 moderate, 4 high, 1 critical) |
+| `npm audit` (full tree) | 11 vulnerabilities (2 moderate, 8 high, 1 critical); `npm audit --audit-level=critical` exits 1 |
 | `npm audit --omit=dev` (production only) | 2 vulnerabilities (1 high, 1 critical) |
 
 `npm outdated` reports every major framework dependency at least one major behind latest; details and a safe upgrade order are in section 3.
@@ -62,11 +63,12 @@ There are no failing checks anywhere in the repo today. Note that those green ru
 
 ### npm audit, the concrete numbers
 
-Full tree: **6 vulnerabilities (1 moderate, 4 high, 1 critical)**. Production-only: **2 vulnerabilities (1 high, 1 critical)**. An `npm audit fix` without `--force` was already attempted on this branch; it could not lower either count because every remaining advisory needs a major-version bump. The chains are:
+Full tree: **11 vulnerabilities (2 moderate, 8 high, 1 critical)**. Production-only: **2 vulnerabilities (1 high, 1 critical)**. An `npm audit fix` without `--force` was already attempted on this branch; it could not lower either count because every remaining advisory needs a major-version bump. The chains are:
 
 - **`next 14.2.35` — critical.** The audit flags the whole range `<=16.3.0-preview.10`, which includes every 14.x and 15.x release, so even staying current within major 14 does not clear it. The only audit-suggested fix is the breaking jump to `next@16.5.3`. Representative advisories: unauthenticated RCE in the Image Optimization API with AVIF/SVG files (GHSA-2xp9-vwfh-vxw4, GHSA-2464-fhr4-w9xw), RCE on Windows-hosted servers (GHSA-p293-qw3h-jr36), SSRF in rewrites (GHSA-p9j2-gv94-2wf4), middleware cache poisoning (GHSA-3g8h-86w9-wvmq), XSS via CSP nonces (GHSA-ffhc-5mcf-pf4q), DoS via Server Actions (GHSA-p3m5-59mp-jv5r), and HTTP request smuggling in rewrites (GHSA-ggv3-7p47-pfv8).
 - **`postcss <=8.5.22`, bundled inside `next` — high.** XSS via unescaped `</style>` in stringify output (GHSA-qx2v-qp2m-jg93), arbitrary file read via an attacker-controlled `sourceMappingURL` in CSS comments (GHSA-6g55-p6wh-862q), plus the incomplete-fix follow-ups GHSA-fxqj-rqcc-2cmp and GHSA-r28c-9q8g-f849. Because this copy ships inside `next`, only upgrading `next` resolves it.
-- **Dev-only chain: `glob` and `minimatch` under `eslint-config-next`.** `glob 9.0.0–13.0.7` (high): command injection via `-c/--cmd` with `shell:true` (GHSA-5j98-mcp5-4vw2) and AbortSignal cancellation bypass (GHSA-3g3m-2fjr-6pw4). `minimatch 7.0.0–11.0.7` (moderate): DoS via globparts amplification (GHSA-g3hv-75wg-m249) and `minimatch.escape()` literal mismatch (GHSA-c859-jr93-m5j4). These only resolve via an `eslint-config-next` major bump, which is why the non-forced `npm audit fix` could not reduce the counts.
+- **Dev-only chain: `glob` and `minimatch` under `eslint-config-next`.** `glob 9.0.0–15.0.13` (high): command injection via `-c/--cmd` with `shell:true` (GHSA-5j98-mcp5-4vw2), AbortSignal cancellation bypass (GHSA-3g3m-2fjr-6pw4), and a `childrenIgnored()` bypass for literal path prefixes (GHSA-w4g8-mp59-hhc3). `minimatch 7.0.0–11.0.24` (moderate) now carries five advisories, including DoS via globparts amplification (GHSA-g3hv-75wg-m249), `minimatch.escape()` literal mismatch (GHSA-c859-jr93-m5j4), superlinear compile-time CPU DoS in `mergeRows` (GHSA-p9q2-3w37-w9wr), DFA cache-eviction memory retention (GHSA-69rp-mmxg-f33g), and cache-weight heap exhaustion (GHSA-x3pc-7mcg-p4r2); the sibling `@isaacs/nonrecursive-glob-match` chain contributes the same DFA-eviction advisory (GHSA-69rp-mmxg-f33g) as the second moderate finding. These only resolve via an `eslint-config-next` major bump, which is why the non-forced `npm audit fix` cannot reduce the counts.
+- **Dev-only chain: `parse5` under the jsdom test stack.** `parse5 7.0.0–8.1.0` (high): denial of service through incorrect low-surrogate pairing (GHSA-wp8c-jm64-5g84). It sits under `jest-environment-jsdom` → `@types/jsdom` → `jsdom`, and the audit's only suggested fix is the breaking `jest-environment-jsdom@30.4.1`.
 
 **Exploitability caveat, stated plainly:** this app uses no Server Actions, no rewrites, no middleware, and no remote `next/image` patterns, so most of the Next.js advisories above have low practical risk for this project today. The severity is still critical, and the bundled-postcss chain travels with every deploy, so an upgrade path belongs on your roadmap rather than in the "ignore forever" pile.
 
@@ -90,13 +92,13 @@ typescript             5.9.3    5.9.3    7.1.2  node_modules/typescript         
 
 ### Why the version ranges matter
 
-`package.json` currently pins majors loosely: `"next": "14"`, `"react": "18"`, `"eslint": "^8"`, `"tailwindcss": "^3"`, `"typescript": "^5"`, `"eslint-config-next": "14"`. In semantic versioning (semver), a version is `MAJOR.MINOR.PATCH`: patch fixes bugs, minor adds features safely, and major can break your code. A range like `"14"` means "any 14.x", so "Wanted" in the table equals "Current" for those packages — Dependabot can only ever move you inside major 14. That is why every framework here is a full major (or more) behind latest and why audit fixes that live in a new major can never arrive automatically.
+`package.json` now pins caret ranges inside the current major (`next ^14.2.35`, `react ^18.3.1`, `eslint-config-next ^14.2.35`, and tightened carets for the rest), so patch and minor updates arrive automatically while major upgrades stay deliberate; see 9.1 for how that was changed. In semantic versioning (semver), a version is `MAJOR.MINOR.PATCH`: patch fixes bugs, minor adds features safely, and major can break your code. A caret range like `^14.2.35` means "any 14.x at or above 14.2.35", so Dependabot can move you freely inside major 14 but never across to 15 or 16. That is why every framework here is still a full major (or more) behind latest, and why audit fixes that live in a new major can never arrive automatically.
 
 **How to fix it, in a safe order:**
 
-1. First, make small ranges explicit and upgrade patch/minor levels freely — these are the safe semver moves:
+1. First, keep the caret ranges current at the patch/minor level; these are the safe semver moves, and `npm install` plus the weekly Dependabot queue already delivers them:
    ```bash
-   npm install next@^14.2.35 react@^18.3.1 react-dom@^18.3.1
+   npm install   # refreshes every package to the newest release allowed by its caret range
    ```
 2. Then take major upgrades **one at a time, each behind its own pull request**, so CI tells you exactly which major broke what:
    ```bash
@@ -120,11 +122,11 @@ Previously the `test` script was `echo "Tests written but Jest setup required - 
 
 **What was found:** `src/lib/utils.test.ts` was written in Jest style, but `jest`, `ts-jest`, and `@types/jest` were not devDependencies, and `tsconfig.json` excluded `**/*.test.ts` so tests were not even typechecked.
 
-**How it was fixed on this branch (commit `74f9a06`):** the test script is now `jest`, the three Jest devDependencies are pinned at `^29` (compatible with TypeScript 5 and Node 20 in CI), a `jest` block configures the `ts-jest` preset with `testEnvironment: node`, roots under `src`, and `testMatch: **/*.test.ts`, `package-lock.json` was regenerated so `npm ci` keeps working, and the test-file exclusions were removed from `tsconfig.json`. Result: 12/12 tests pass, and a deliberate type error in the test file now fails `npm run typecheck`. Jest also honors the `--passWithNoTests` flag CI passes, so CI runs the real suite unchanged.
+**How it was fixed on this branch (commit `74f9a06`):** the test script is now `jest`, the three Jest devDependencies are pinned at `^29` (compatible with TypeScript 5 and Node 20 in CI), a `jest` block configures the `ts-jest` preset with `testEnvironment: node` (component suites opt into jsdom via `@jest-environment` docblocks; see 9.6), roots under `src`, and a `testMatch` list covering both `**/*.test.ts` and `**/*.test.tsx`. `package-lock.json` was regenerated so `npm ci` keeps working, and the test-file exclusions were removed from `tsconfig.json`. Result: the suite executes real tests, 21/21 across the three suites listed in section 1, and a deliberate type error in the test file now fails `npm run typecheck`. The leftover `--passWithNoTests` flag CI used to pass was later removed (see 9.2), so an empty-suite accident fails loudly instead of passing vacuously.
 
 ### The new daily maintenance workflow
 
-`.github/workflows/maintenance.yml` runs on a schedule (`cron 0 6 * * *`, daily at 06:00 UTC) and on demand via `workflow_dispatch`. It checks out the repo, sets up Node 20 with npm cache, runs `npm ci`, `npm audit --audit-level=critical` (with `continue-on-error: true` so a security finding does not block the rest), then typecheck, lint, tests, and build. This is the durable replacement for a human or assistant checking the repo by hand every day; see section 8.
+`.github/workflows/maintenance.yml` runs on a schedule (`cron 0 6 * * *`, daily at 06:00 UTC) and on demand via `workflow_dispatch`. It checks out the repo, sets up Node 20 with npm cache, runs `npm ci`, then `npm audit --audit-level=critical` as a failing step (no `continue-on-error`, so a critical advisory turns the run red; see 9.3), then typecheck, lint, tests, and build. This is the durable replacement for a human or assistant checking the repo by hand every day; see section 8.
 
 ---
 
@@ -142,7 +144,7 @@ Each finding below follows the same shape: what was found, why it matters, and h
 
 ### 5.2 Test suite was a false green — **Resolved**
 
-Covered in section 4: Jest is installed and wired, 12/12 tests pass, and tests are now inside the typecheck. Keep the habit of running `npm test` before every push.
+Covered in section 4: Jest is installed and wired, the full suite passes (21/21 across the three suites), and tests are now inside the typecheck. Keep the habit of running `npm test` before every push.
 
 ### 5.3 Unused `ApiResponse<T>` interface — **Resolved**
 
@@ -160,7 +162,7 @@ Covered in section 4: Jest is installed and wired, 12/12 tests pass, and tests a
 
 **How it was fixed:** the lookup is now `variants[variant]`, with the default owned solely by the destructuring. One source of truth.
 
-### 5.5 `Button`, `cn`, and `formatRelativeDate` have no production caller — **Open**
+### 5.5 `Button`, `cn`, and `formatRelativeDate` have no production caller — **Resolved (see 9.4 and 9.10)**
 
 **What was found:** `src/components/ui/Button.tsx`, `src/lib/utils.ts` (`cn`, `formatRelativeDate`), and the `ButtonProps` interface in `src/types/index.ts` are exercised only by tests, if at all. No page imports `Button`; `cn` is used solely inside `Button.tsx` itself; `formatRelativeDate` is used nowhere outside its test file.
 
@@ -191,7 +193,9 @@ export default function HomePage() {
 
 If you later add a "last updated" line anywhere, render it with `formatRelativeDate(new Date(repoPushTime))`; until then consider deleting the function and its tests rather than keeping an unused export, since tests alone do not make code alive.
 
-### 5.6 `next.config.js` could be typed — **Open**
+**Resolution:** section 9.4 wired `Button`, its variant row, and `formatRelativeDate` into the home page; section 9.10 then replaced the relative date line with a stable absolute string (the static prerender froze the relative one) and kept `formatRelativeDate` in `src/lib/utils.ts` with its unit tests as documented future use until a genuinely dynamic timestamp exists.
+
+### 5.6 `next.config.js` could be typed — **Deferred to the Next 15 upgrade (see 9.7)**
 
 **What was found:** `next.config.js` is a plain JS file with a `@type` JSDoc annotation. Next.js supports a typed `next.config.ts`.
 
@@ -209,7 +213,7 @@ export default nextConfig;
 
 Verify with `npm run build` before committing; delete the old `.js` file in the same commit.
 
-### 5.7 Navbar accessibility — **Open**
+### 5.7 Navbar accessibility — **Resolved (see 9.5)**
 
 **What was found:** `src/components/Navbar.tsx` renders `<nav className="flex items-center justify-between ...">` without an accessible name, and the nav links rely on `hover:text-blue-600` with no visible keyboard focus style (`Button.tsx` does have `focus:ring` classes, so the gap is Navbar-specific).
 
@@ -237,7 +241,7 @@ className="text-gray-600 hover:text-blue-600 focus-visible:outline-none focus-vi
 
 **How to finish it:** run `npm run dev`, open http://localhost:3000, and look at the bar at a narrow and a wide viewport width. If it renders evenly aligned, comment on Issue #1 with a screenshot confirming the fix (screenshots make issue closures credible), apply the `aria-label` change from 5.7 in the same commit if you wish, then close the issue referencing the commit or PR that fixed it.
 
-### 5.9 `CODE_REVIEW.md` overlaps this report — **Open**
+### 5.9 `CODE_REVIEW.md` overlaps this report — **Resolved (see 9.8)**
 
 **What was found:** the existing 32KB `CODE_REVIEW.md` was written when the repository was empty, so it reviews a repo state that no longer exists and overlaps heavily with this file (setup guidance, structure, TypeScript practices, Issue #1).
 
@@ -259,11 +263,7 @@ className="text-gray-600 hover:text-blue-600 focus-visible:outline-none focus-vi
 **Concrete gaps, in priority order:**
 
 1. **Add a `LICENSE`.** **Why it matters:** a repo without a license is "all rights reserved" by default, which means nobody may legally reuse your code — a surprising signal in a portfolio meant to demonstrate openness. **How to fix:** pick MIT, add a `LICENSE` file with your name and year, and reference it in the README.
-2. **Add an `engines` field to `package.json`.** **Why it matters:** CI uses Node 20 and the README asks for Node 20+, but nothing enforces it, so a contributor on Node 16 gets confusing errors instead of a clear message. **How to fix:**
-   ```json
-   "engines": { "node": ">=20" }
-   ```
-   Optionally tighten the loose major ranges (`"next": "14"` and friends) to caret-pinned minor ranges such as `"next": "^14.2.35"` so patch and minor updates arrive while majors stay deliberate — see section 3.
+2. **`engines` field and explicit dependency ranges — resolved (see 9.1).** CI uses Node 20 and the README asks for Node 20+ and npm 10+, and `package.json` now enforces both through `"engines": { "node": ">=20", "npm": ">=10" }`, so a contributor on an old runtime gets a clear message instead of confusing install errors. Dependencies also use caret-pinned minor ranges (for example `"next": "^14.2.35"`), so patch and minor updates arrive while majors stay deliberate; see section 3.
 3. **Add a short `CONTRIBUTING.md`.** **Why it matters:** it tells reviewers you know your own workflow: `npm ci`, `npm run typecheck`, `npm test`, `npm run build` before opening a PR, conventional commit messages, one change per PR. **How to fix:** half a page covering setup, the verification commands, and commit style is plenty at this size.
 4. **Fold the CODE_REVIEW.md decision** from finding 5.9 into the same docs commit as the LICENSE and CONTRIBUTING additions.
 
@@ -272,6 +272,8 @@ className="text-gray-600 hover:text-blue-600 focus-visible:outline-none focus-vi
 ## 7. Internship and job-search prioritization
 
 Ranked so each step either unblocks the next or builds a portfolio-relevant skill:
+
+Status note (2027-01-02): item 3 is done on this branch (the Navbar suite in 9.6 plus the Button suite in 9.10); items 1, 2, 4, 5, 6, and 7 remain open roadmap work.
 
 | # | Action | Why it grows you as an engineer |
 |---|--------|-------------------------------|
@@ -289,7 +291,7 @@ Ranked so each step either unblocks the next or builds a portfolio-relevant skil
 
 Stated plainly: an AI assistant cannot run on a calendar in this environment, so a literal daily review by this assistant is not possible, and this report is a one-time deep pass. Recurring coverage now comes from two durable mechanisms in the repo itself:
 
-- **`.github/workflows/maintenance.yml`** runs daily at 06:00 UTC (`cron 0 6 * * *`) and can also be triggered manually from the Actions tab via workflow dispatch. It installs dependencies with `npm ci`, reports critical security advisories through `npm audit --audit-level=critical` (non-blocking so the remaining steps still run), then reruns typecheck, lint, tests, and the production build. Any regression shows up as a failed workflow run.
+- **`.github/workflows/maintenance.yml`** runs daily at 06:00 UTC (`cron 0 6 * * *`) and can also be triggered manually from the Actions tab via workflow dispatch. It installs dependencies with `npm ci`, then runs `npm audit --audit-level=critical` as a failing step (no `continue-on-error`, so a critical advisory turns the run red; see 9.3), then reruns typecheck, lint, tests, and the production build. Any regression shows up as a failed workflow run.
 - **Dependabot**, configured in `.github/dependabot.yml`, opens weekly pull requests for npm dependency updates.
 
 Where to watch for problems, in the GitHub UI:
@@ -317,9 +319,9 @@ Verified on this branch after all changes below, in this environment (Node v24.2
 | `npm ci` | exit 0, lockfile reproducible from `package.json` |
 | `npm run typecheck` (`tsc --noEmit`) | exit 0, zero type errors |
 | `npm run lint` (`next lint`) | exit 0, no ESLint warnings or errors |
-| `npm test` (Jest) | exit 0, 15/15 passing across `src/lib/utils.test.ts` and `src/components/Navbar.test.tsx` |
+| `npm test` (Jest) | exit 0, 21/21 passing across `src/lib/utils.test.ts`, `src/components/Navbar.test.tsx`, and `src/components/ui/Button.test.tsx` |
 | `npm run build` (`next build`) | exit 0, routes `/`, `/_not-found`, `/about`, `/contact` |
-| `npm audit` | 10 vulnerabilities (1 moderate, 8 high, 1 critical); the critical is still the `next` chain |
+| `npm audit` | 11 vulnerabilities (2 moderate, 8 high, 1 critical); the critical is still the `next` chain, and `npm audit --audit-level=critical` exits 1 |
 
 ### 9.1 Dependency ranges now let patch and minor fixes arrive (resolves the engine part of section 6)
 
@@ -329,7 +331,7 @@ Verified on this branch after all changes below, in this environment (Node v24.2
 
 **How it was fixed:** dependencies now use caret ranges inside the current major (`next ^14.2.35`, `react ^18.3.1`, `react-dom ^18.3.1`, `eslint-config-next ^14.2.35`, and tightened carets for the rest), and `package.json` gained `"engines": { "node": ">=20" }`. `package-lock.json` was regenerated with `npm install` and then verified with a clean `npm ci`, so reproducible installs still hold. Majors stay deliberate: section 3 keeps the one-major-per-PR upgrade plan, which is also the only path that clears the critical `next` advisory (its vulnerable range spans every 14.x and 15.x release).
 
-Note: installing the jsdom-based component test stack (see 9.6) added dev-only packages, which is why the audit count moved from 6 to 10. None of the additions are production dependencies, and the single critical finding is unchanged.
+Note: installing the jsdom-based component test stack (see 9.6) added dev-only packages, which is why the audit count rose from 6 to the current 11 (the jsdom stack contributes the dev-only `parse5` chain now listed in section 3). None of the additions are production dependencies, and the single critical finding is unchanged.
 
 ### 9.2 CI now covers stacked pull requests (resolves a gap in section 4)
 
@@ -369,7 +371,7 @@ Note: installing the jsdom-based component test stack (see 9.6) added dev-only p
 
 **Why it matters:** component tests with React Testing Library are the standard way React apps verify rendered output, and they catch exactly the class of bug this repo once had (links pointing at routes that did not exist).
 
-**How it was fixed:** Jest's config now matches `**/*.test.tsx` as well as `.ts`, maps the `@/` alias to `src/`, lists `tsx` in `moduleFileExtensions`, and compiles TSX through ts-jest with `jsx: "react-jsx"` (the repo tsconfig keeps `jsx: preserve` for Next, which Jest cannot execute directly). New devDependencies: `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/dom`, and `jest-environment-jsdom`. `src/components/Navbar.test.tsx` runs in jsdom via a `@jest-environment` docblock, mocks `next/navigation`'s `usePathname` (Jest has no router context) to `/`, and asserts that the Navbar renders links with hrefs `/`, `/about`, and `/contact`, exposes the navigation under the accessible name "Main navigation", and marks only the Home link with `aria-current="page"`. The suite totals 15 passing tests, and `npx tsc --noEmit` typechecks the component test file along with everything else.
+**How it was fixed:** Jest's config now matches `**/*.test.tsx` as well as `.ts`, maps the `@/` alias to `src/`, lists `tsx` in `moduleFileExtensions`, and compiles TSX through ts-jest with `jsx: "react-jsx"` (the repo tsconfig keeps `jsx: preserve` for Next, which Jest cannot execute directly). New devDependencies: `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/dom`, and `jest-environment-jsdom`. `src/components/Navbar.test.tsx` runs in jsdom via a `@jest-environment` docblock, mocks `next/navigation`'s `usePathname` (Jest has no router context) to `/`, and asserts that the Navbar renders links with hrefs `/`, `/about`, and `/contact`, exposes the navigation under the accessible name "Main navigation", and marks only the Home link with `aria-current="page"`. The suite brought the total to 15 passing tests at this point; the Button suite added in the 2027-01-02 pass (9.10) brings the repo to 21, and `npx tsc --noEmit` typechecks every component test file along with the rest.
 
 ### 9.7 Typed Next config, with one honest limitation (updates finding 5.6)
 
@@ -391,15 +393,15 @@ Note: installing the jsdom-based component test stack (see 9.6) added dev-only p
 
 **What was wrong:** three overlapping review documents lived at the repo root (`CODE_REVIEW.md`, `REVIEW.md`, and the second-pass report), the README structure tree listed none of them, and `CODE_REVIEW.md` still reviewed a repository state that no longer exists.
 
-**How it was fixed:** this section is the merged home of the second pass; the standalone copy was deleted. `CODE_REVIEW.md` is reduced to a short pointer to this file so old links keep resolving. The README structure tree now lists both review documents and the new component test, and its CI notes describe the unmuted audit step and the actions coverage from Dependabot. Going forward, append future passes as dated sections here instead of adding new root-level files.
+**How it was fixed:** this section is the merged home of the second pass; the standalone copy was deleted. `CODE_REVIEW.md` is reduced to a short pointer to this file so old links keep resolving. The README structure tree now lists both review documents and the new component test, and its CI notes describe the unmuted audit step and the actions coverage from Dependabot. Going forward, append future passes as dated sections here instead of adding new root-level files. As of the 2027-01-02 pass, the README also links this report in prose from its CI/CD section (its structure tree already listed it), so a reader reaches the current report in one click.
 
 ### 9.9 Still open, deliberately
 
 The critical `next` advisory and the dev-side glob/minimatch chains remain, by design: they clear only through the staged major upgrades in section 3 (`next@15`, then `next@16`, plus the ESLint 9 flat-config migration). The LICENSE and CONTRIBUTING.md suggestions in section 6 also remain open and unchanged. Until the major-upgrade PRs land, the daily maintenance run will fail on the audit step; that failure is the visible, honest signal replacing the previously silent one.
 
-### 9.10 Follow-up pass (2026-07-10): review fixes landed
+### 9.10 Follow-up pass (2027-01-02): review fixes landed, report accuracy restored
 
-The behavioral review dated 2026-07-10 (verdict: request-changes solely for the frozen date line) confirmed five fixes for this branch; all five landed in the commit that adds this section, and typecheck, lint, the full test suite, and the production build were rerun green afterwards.
+A behavioral review of this branch confirmed the five code-level fixes below; all five landed before this pass, and typecheck, lint, the full test suite, and the production build were rerun green afterwards. The same review then flagged that this report itself had drifted from the branch it describes, so this pass also corrects the report in place and records the verification numbers that justify each correction. (This section's header previously carried a misdated 2026-07-10 stamp that predated the report itself; it now carries the date of the current verification run.)
 
 - The "last updated" line on the home page now renders a stable absolute date string ("Last updated December 22, 2026") instead of a relative string computed from a hardcoded `Date` at build time, which the static prerender froze into the build output. This supersedes the `formatRelativeDate` caller described in 9.4; the helper stays in `src/lib/utils.ts` with its unit tests as documented future use until a genuinely dynamic timestamp exists.
 - The stale Jest setup header in `src/lib/utils.test.ts` was replaced with an accurate, short description of what the file tests and how to run the suite (`npm test`).
@@ -407,5 +409,30 @@ The behavioral review dated 2026-07-10 (verdict: request-changes solely for the 
 - `src/components/ui/Button.test.tsx` adds React Testing Library coverage for the Button's default and non-default variant classes, `className` merging through `cn`, spreading of native props (`type`, `onClick`), and the `type="button"` default.
 - `src/components/Navbar.test.tsx` parameterizes the mocked `usePathname` value and asserts the `aria-current="page"` behavior for `/about` as well as `/`, covering the non-home highlighting the client component exists to provide.
 
-Nothing in 9.9 changed: the staged major upgrades, the `next.config.js` rename (9.7), and the LICENSE/CONTRIBUTING.md additions remain the deliberate open follow-ups.
+**Accuracy corrections folded into this pass (2027-01-02).** Each item below was verified against fresh command output before the edit:
+
+- The snapshot tables in sections 1 and 9, and the counts in section 3, now read 21/21 tests across the three named suites and 11 audit vulnerabilities (2 moderate, 8 high, 1 critical), with `npm audit --audit-level=critical` exiting 1. The production-only audit row (1 high, 1 critical) was re-measured and is unchanged. Section 3's chain list also gained the dev-only `parse5` chain under the jsdom test stack, and its semver guidance now describes the caret ranges from 9.1 instead of the old whole-major pins.
+- Section 4's daily-workflow paragraph and section 8's bullet previously described the removed `continue-on-error` audit flag and a `.ts`-only `testMatch`. Both now match the unmuted audit step (9.3) and the `.tsx`-inclusive Jest config (9.6), so the document gives a single answer to "does the daily audit fail the run?".
+- Finding statuses in section 5 were aligned with the follow-up sections that resolve them (5.5, 5.7, and 5.9 resolved; 5.6 deferred to the Next 15 upgrade), and section 6's engines/ranges item is marked resolved per 9.1. Section 7 carries a status note for the same reason.
+- The README now links this report in prose from its CI/CD section (its structure tree already listed it), closing the one-click gap, and `CODE_REVIEW.md`'s pointer references this latest pass.
+- The standalone behavioral-review file that motivated these corrections (`REVIEW_TODAY.md`) was folded into this section and deleted, keeping exactly one standing report as 9.8 prescribes.
+
+**Verification for this pass** (Node v24.24.0, npm 11.4.2):
+
+| Check | Result |
+|-------|--------|
+| `npm ci` | exit 0, lockfile reproducible |
+| `npm run typecheck` (`tsc --noEmit`) | exit 0, zero errors; test files are typechecked |
+| `npm run lint` (`next lint`) | exit 0, "No ESLint warnings or errors" |
+| `npm test` (Jest) | exit 0, 21/21 tests across the three suites |
+| `npm run build` | exit 0; routes `/`, `/_not-found`, `/about`, `/contact`, all static |
+| `npm audit --audit-level=critical` | exit 1: 11 vulnerabilities (2 moderate, 8 high, 1 critical); the critical is the `next 14.2.35` chain including bundled `postcss`, and the only suggested fix is the breaking `next@16.5.3` |
+
+**Roadmap carried forward from the 2027-01-02 behavioral review** (deliberately out of scope for this documentation-only pass):
+
+- Execute the staged `next` upgrades from section 3 one major per PR (`npm install next@15 eslint-config-next@15`, then `next@16` with `eslint-config-next@16`), and fold two adjacent migrations into the Next 15 PR rather than discovering them later: the ESLint 9 flat-config migration (`eslint.config.mjs`, closing the ESLint 8 end-of-life item) and the `next.config.ts` rename from 9.7, which Next 15 makes loadable. Optional hardening while touching the workflows: pin `actions/checkout` and `actions/setup-node` by commit SHA with the tag in a comment; Dependabot's actions ecosystem keeps those pins current.
+- The daily maintenance workflow is latent until merge: GitHub Actions runs `schedule` triggers against the default branch, and `main` currently contains no `.github` directory at all. Use `workflow_dispatch` from the Actions tab to prove the pipeline on this branch before merge, and expect the first post-merge daily run to fail on the audit step by design; that red run is the standing reminder this report intends, and one more reason to land the merge order in section 7.
+- Next tests to write: per-page server-component render assertions (heading text present) for `/`, `/about`, and `/contact`, plus the root layout metadata; when interaction coverage grows beyond a single click, prefer `@testing-library/user-event` over `fireEvent`, since it drives closer-to-real browser event sequences.
+
+Nothing in 9.9 changed: the staged major upgrades, the `next.config.js` rename (9.7), and the LICENSE/CONTRIBUTING.md additions remain the deliberate open follow-ups, alongside the roadmap items recorded above.
 
