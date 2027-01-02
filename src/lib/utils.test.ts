@@ -1,16 +1,7 @@
 /**
- * Unit tests for src/lib/utils.ts
- *
- * These tests are written in Jest style (describe/it/expect).
- * To run them, install Jest with TypeScript support:
- *
- *   npm install --save-dev jest @types/jest ts-jest
- *
- * Then update package.json:
- *   "test": "jest"
- *   "jest": { "preset": "ts-jest", "testEnvironment": "node" }
- *
- * And run: npm test
+ * Unit tests for src/lib/utils.ts: boundary coverage for
+ * `formatRelativeDate` (future dates, singular/plural forms) and
+ * `cn` (class joining and falsy filtering). Run with `npm test`.
  */
 
 import { formatRelativeDate, cn } from "./utils";
